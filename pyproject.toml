@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "eu-ai-act-scanner"
+version = "0.1.0"
+description = "Scan a project directory for AI signals, classify EU AI Act risk tier with cited evidence, and generate a Markdown evidence pack."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+eu-ai-act-scanner = "eu_ai_act_scanner.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
