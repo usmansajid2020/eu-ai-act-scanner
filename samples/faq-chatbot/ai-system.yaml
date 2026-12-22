@@ -1,0 +1,5 @@
+name: faq-chatbot
+use_case: customer support chatbot answering product questions
+users: website visitors
+data: product documentation and the visitor's question text
+decision: none, answers questions only

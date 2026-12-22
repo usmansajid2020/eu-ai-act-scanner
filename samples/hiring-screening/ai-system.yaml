@@ -1,0 +1,5 @@
+name: hiring-screening
+use_case: candidate screening for hiring
+users: recruiters and hiring managers
+data: candidate CVs, cover letters, and email addresses
+decision: ranks candidates and recommends who to interview

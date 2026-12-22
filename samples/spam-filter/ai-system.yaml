@@ -1,0 +1,5 @@
+name: spam-filter
+use_case: spam filter for a shared team inbox
+users: internal team members
+data: incoming email subject and body text
+decision: moves likely spam to a junk folder for later checking
