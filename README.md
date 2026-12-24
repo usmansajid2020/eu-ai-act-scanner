@@ -51,12 +51,23 @@ Bundled samples (scan targets, not runnable services):
 ```text
 eu-ai-act-scanner scan <path> [--format text|json]
                               [--output evidence-pack.md]
+                              [--exclude PATTERN ...]
                               [--fail-on minimal|limited|high|unacceptable]
 ```
 
 - `--format json` prints the full inventory and classification as JSON
   (every signal and finding with file, line, and evidence snippet).
 - `--output FILE` also writes the Markdown evidence pack to `FILE`.
+- `--exclude PATTERN` skips files matching a glob pattern, and can be
+  repeated. Patterns match the path relative to the scanned directory,
+  any parent directory, or the file name, so `--exclude 'docs/*'`,
+  `--exclude tests`, and `--exclude '*.md'` all work (`*` also matches
+  `/`, so `docs/*` covers nested files). Use it for documentation,
+  tests, or samples that discuss high-risk use cases the deployed
+  system does not perform. Excluded files are counted in the summary
+  and JSON, the patterns are recorded in the evidence pack, and an
+  excluded `ai-system.yaml` is not parsed — exclusions are visible to
+  a reviewer, not silent.
 - `--fail-on TIER` exits `1` when the tier is at or above `TIER`, for use
   as a CI gate. Exit `0` means the scan completed; exit `2` means an
   invalid path or arguments.
@@ -111,9 +122,9 @@ disagree with a specific rule. One finding is recorded per rule per file
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-28 tests covering signal detection, classification rules and precedence,
-evidence-pack sections and gaps, CLI text/JSON/output/fail-on behaviour,
-and the expected tier of each bundled sample.
+35 tests covering signal detection, classification rules and precedence,
+evidence-pack sections and gaps, CLI text/JSON/output/fail-on/exclude
+behaviour, and the expected tier of each bundled sample.
 
 ## Limitations
 
@@ -121,7 +132,9 @@ and the expected tier of each bundled sample.
   files. They fire on comments, documentation, and negations ("we do not
   do social scoring" still matches), and they miss systems described in
   other words. Scanning a repo that *discusses* the AI Act — including
-  this one — produces matches that say nothing about a deployed system.
+  this one — produces matches that say nothing about a deployed system;
+  `--exclude` the discussion, but check the recorded exclusions before
+  trusting the resulting tier.
 - **Directory-bound.** Runtime behaviour, contracts, data-processing
   agreements, and documentation kept outside the scanned directory are
   invisible. A gap in the checklist means "not found here", not "does
@@ -138,8 +151,8 @@ and the expected tier of each bundled sample.
 
 ## Roadmap
 
-- `--exclude` patterns and a config file for rule overrides, with the
-  override recorded in the evidence pack.
+- A config file for rule overrides, with the override recorded in the
+  evidence pack.
 - Distinguish provider/deployer roles and add general-purpose AI model
   signals (model size, release mode) with Article 51–56 references.
 - SARIF output for code-scanning dashboards.

@@ -3,6 +3,7 @@
 Usage:
     eu-ai-act-scanner scan <path> [--format text|json]
                                   [--output evidence-pack.md]
+                                  [--exclude PATTERN ...]
                                   [--fail-on high|unacceptable|...]
 
 Exit codes: 0 = scan completed, 1 = tier at or above --fail-on,
@@ -35,6 +36,15 @@ def _text_summary(inventory: Inventory, classification: Classification) -> str:
     )
     lines = [
         f"Scanned: {inventory.root} ({inventory.files_scanned} files)",
+    ]
+    if inventory.excluded_patterns:
+        patterns = ", ".join(inventory.excluded_patterns)
+        noun = "file" if inventory.files_excluded == 1 else "files"
+        lines.append(
+            f"Excluded: {inventory.files_excluded} {noun} matching "
+            f"{patterns}"
+        )
+    lines += [
         f"Signals: {count_text}",
         f"Risk tier: {classification.tier}",
         f"Rationale: {classification.rationale}",
@@ -76,6 +86,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="also write the Markdown evidence pack to FILE",
     )
     scan.add_argument(
+        "--exclude", action="append", default=[], metavar="PATTERN",
+        help="skip files matching this glob pattern, matched against "
+             "the path relative to the scanned directory (repeatable; "
+             "e.g. --exclude 'docs/*' --exclude '*.md'). Excluded "
+             "files are counted and recorded in the evidence pack",
+    )
+    scan.add_argument(
         "--fail-on", choices=TIERS, metavar="TIER",
         help="exit 1 if the tier is at or above TIER "
              "(minimal < limited < high < unacceptable)",
@@ -86,8 +103,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        inventory = scan_directory(args.path)
-    except NotADirectoryError as exc:
+        inventory = scan_directory(args.path, exclude=args.exclude)
+    except (NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     classification = classify(inventory)
