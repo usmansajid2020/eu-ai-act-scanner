@@ -70,6 +70,46 @@ class CliTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
 
+    def test_exclude_removes_findings_and_is_reported(self):
+        code, out, _ = self.run_cli(
+            ["scan", str(self.root),
+             "--exclude", "ai-system.yaml"]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "Excluded: 1 file matching ai-system.yaml", out
+        )
+        self.assertNotIn("Risk tier: high", out)
+
+    def test_exclude_is_repeatable_and_in_json_and_pack(self):
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "guide.md").write_text(
+            "social scoring\n", encoding="utf-8"
+        )
+        pack_path = self.root / "pack.md"
+        code, out, _ = self.run_cli(
+            ["scan", str(self.root), "--format", "json",
+             "--exclude", "docs/*", "--exclude", "*.yaml",
+             "--output", str(pack_path)]
+        )
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(
+            payload["inventory"]["excluded_patterns"],
+            ["docs/*", "*.yaml"],
+        )
+        self.assertEqual(payload["inventory"]["files_excluded"], 2)
+        pack = pack_path.read_text(encoding="utf-8")
+        self.assertIn("Excluded by `--exclude`", pack)
+        self.assertIn("`docs/*`", pack)
+
+    def test_empty_exclude_pattern_returns_2(self):
+        code, _, err = self.run_cli(
+            ["scan", str(self.root), "--exclude", ""]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("invalid exclude pattern", err)
+
     def test_invalid_path_returns_2(self):
         code, _, err = self.run_cli(["scan", str(self.root / "nope")])
         self.assertEqual(code, 2)

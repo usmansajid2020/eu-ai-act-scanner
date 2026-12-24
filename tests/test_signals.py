@@ -2,7 +2,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from eu_ai_act_scanner.signals import parse_config, scan_directory
+from eu_ai_act_scanner.signals import (
+    is_excluded,
+    normalise_exclude_patterns,
+    parse_config,
+    scan_directory,
+)
 
 
 def write(root: Path, rel: str, text: str) -> None:
@@ -72,6 +77,59 @@ class ScanDirectoryTests(unittest.TestCase):
     def test_parses_json_use_case_config(self):
         write(self.root, "ai-system.json", '{"use_case": "faq chatbot"}')
         self.assertEqual(parse_config(self.root)["use_case"], "faq chatbot")
+
+    def test_exclude_directory_and_glob_patterns(self):
+        write(self.root, "app.py", "print('hello')\n")
+        write(self.root, "docs/guide.md", "openai\n")
+        write(self.root, "docs/nested/notes.md", "openai\n")
+        write(self.root, "tests/test_app.py", "openai\n")
+        inventory = scan_directory(
+            self.root, exclude=["docs", "tests/*"]
+        )
+        self.assertEqual(inventory.files_scanned, 1)
+        self.assertEqual(inventory.files_excluded, 3)
+        self.assertEqual(inventory.signals, [])
+        self.assertEqual(
+            inventory.excluded_patterns, ("docs", "tests/*")
+        )
+        payload = inventory.to_dict()
+        self.assertEqual(payload["files_excluded"], 3)
+        self.assertEqual(
+            payload["excluded_patterns"], ["docs", "tests/*"]
+        )
+
+    def test_exclude_matches_basename_anywhere(self):
+        write(self.root, "app.py", "print('hello')\n")
+        write(self.root, "sub/README.md", "openai\n")
+        write(self.root, "sub/notes.txt", "openai\n")
+        inventory = scan_directory(self.root, exclude=["*.md"])
+        self.assertEqual(inventory.files_excluded, 1)
+        self.assertEqual(inventory.files_scanned, 2)
+
+    def test_excluded_config_is_not_parsed(self):
+        write(
+            self.root, "ai-system.yaml",
+            "use_case: candidate screening\n",
+        )
+        write(self.root, "app.py", "print('hello')\n")
+        inventory = scan_directory(
+            self.root, exclude=["ai-system.yaml"]
+        )
+        self.assertEqual(inventory.config, {})
+        self.assertEqual(inventory.files_excluded, 1)
+
+    def test_exclude_pattern_normalisation_and_validation(self):
+        self.assertEqual(
+            normalise_exclude_patterns(["./docs/", "docs", "*.md"]),
+            ("docs", "*.md"),
+        )
+        self.assertTrue(is_excluded("docs/a/b.md", ("docs",)))
+        self.assertTrue(is_excluded("a/b.md", ("*.md",)))
+        self.assertFalse(is_excluded("src/app.py", ("docs", "*.md")))
+        with self.assertRaises(ValueError):
+            normalise_exclude_patterns([""])
+        with self.assertRaises(ValueError):
+            scan_directory(self.root, exclude=["  "])
 
     def test_missing_directory_raises(self):
         with self.assertRaises(NotADirectoryError):

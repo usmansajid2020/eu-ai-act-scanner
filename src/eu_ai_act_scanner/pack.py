@@ -107,6 +107,20 @@ def generate_pack(inventory: Inventory, classification: Classification) -> str:
         "",
         f"- **Scanned directory:** `{inventory.root}`",
         f"- **Files scanned:** {inventory.files_scanned}",
+    ]
+    if inventory.excluded_patterns:
+        patterns = ", ".join(
+            f"`{pattern}`" for pattern in inventory.excluded_patterns
+        )
+        noun = "file" if inventory.files_excluded == 1 else "files"
+        lines.append(
+            f"- **Excluded by `--exclude`:** "
+            f"{inventory.files_excluded} {noun} matching {patterns}. "
+            "Findings and gaps below cover the scanned files only; "
+            "review whether the exclusions are appropriate before "
+            "relying on the tier."
+        )
+    lines += [
         f"- **Risk tier (rule-based first pass):** "
         f"**{classification.tier}**",
     ]

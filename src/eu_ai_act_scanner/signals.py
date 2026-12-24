@@ -16,6 +16,7 @@ It also parses a small use-case config (``ai-system.yaml`` / ``.yml`` /
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 from dataclasses import dataclass, field
@@ -127,6 +128,8 @@ class Document:
 class Inventory:
     root: str
     files_scanned: int
+    excluded_patterns: tuple[str, ...] = ()
+    files_excluded: int = 0
     signals: list[Signal] = field(default_factory=list)
     config: dict = field(default_factory=dict)
     documents: list[Document] = field(default_factory=list)
@@ -149,6 +152,8 @@ class Inventory:
         return {
             "root": self.root,
             "files_scanned": self.files_scanned,
+            "excluded_patterns": list(self.excluded_patterns),
+            "files_excluded": self.files_excluded,
             "config": self.config,
             "signal_counts": self.counts_by_category(),
             "signals": [s.to_dict() for s in self.signals],
@@ -172,9 +177,58 @@ def _iter_text_files(root: Path):
             yield path
 
 
-def parse_config(root: Path) -> dict:
-    """Parse ai-system.json, or a flat ``key: value`` ai-system.yaml."""
+def normalise_exclude_patterns(patterns) -> tuple[str, ...]:
+    """Validate and normalise user-supplied exclude patterns.
+
+    Patterns are matched against the POSIX-style path relative to the
+    scanned root (see :func:`is_excluded`). A leading ``./`` and a
+    trailing ``/`` are stripped, so ``docs/`` and ``./docs`` both mean
+    the ``docs`` directory. Empty patterns are rejected rather than
+    silently ignored, since a typo there would widen the scan.
+    """
+    normalised = []
+    for pattern in patterns or ():
+        cleaned = pattern.strip()
+        if cleaned.startswith("./"):
+            cleaned = cleaned[2:]
+        cleaned = cleaned.rstrip("/")
+        if not cleaned:
+            raise ValueError(
+                f"invalid exclude pattern: {pattern!r} "
+                "(pattern must not be empty)"
+            )
+        if cleaned not in normalised:
+            normalised.append(cleaned)
+    return tuple(normalised)
+
+
+def is_excluded(relative_path: str, patterns: tuple[str, ...]) -> bool:
+    """Return True if *relative_path* matches any exclude pattern.
+
+    Matching uses :mod:`fnmatch` against the relative path, each of its
+    parent directories, and the file name, so ``docs``, ``docs/*``,
+    ``*.md``, and ``test_*.py`` all behave as users expect. Note that
+    ``*`` also matches ``/``, so ``docs/*`` covers nested files too.
+    """
+    parts = relative_path.split("/")
+    candidates = [relative_path, parts[-1]]
+    candidates += ["/".join(parts[:i]) for i in range(1, len(parts))]
+    return any(
+        fnmatch.fnmatchcase(candidate, pattern)
+        for pattern in patterns
+        for candidate in candidates
+    )
+
+
+def parse_config(root: Path, exclude: tuple[str, ...] = ()) -> dict:
+    """Parse ai-system.json, or a flat ``key: value`` ai-system.yaml.
+
+    A config file matched by an exclude pattern is skipped, so an
+    excluded ``ai-system.yaml`` cannot still drive the classification.
+    """
     for name in CONFIG_NAMES:
+        if is_excluded(name, exclude):
+            continue
         path = root / name
         if not path.is_file():
             continue
@@ -196,11 +250,20 @@ def parse_config(root: Path) -> dict:
     return {}
 
 
-def scan_directory(root: str | Path) -> Inventory:
-    """Walk *root* and inventory AI signals with file/line evidence."""
+def scan_directory(
+    root: str | Path, exclude=()
+) -> Inventory:
+    """Walk *root* and inventory AI signals with file/line evidence.
+
+    *exclude* is an iterable of glob patterns (see
+    :func:`is_excluded`); matching files are not scanned, and the
+    patterns plus the number of files they removed are recorded on
+    the inventory so reports can state what was left out.
+    """
     root_path = Path(root)
     if not root_path.is_dir():
         raise NotADirectoryError(f"not a directory: {root}")
+    patterns = normalise_exclude_patterns(exclude)
 
     compiled = [
         (category, name, re.compile(pattern, re.IGNORECASE))
@@ -218,9 +281,17 @@ def scan_directory(root: str | Path) -> Inventory:
     ]
 
     inventory = Inventory(
-        root=str(root_path), files_scanned=0, config=parse_config(root_path)
+        root=str(root_path),
+        files_scanned=0,
+        excluded_patterns=patterns,
+        config=parse_config(root_path, patterns),
     )
     for path in _iter_text_files(root_path):
+        if patterns and is_excluded(
+            path.relative_to(root_path).as_posix(), patterns
+        ):
+            inventory.files_excluded += 1
+            continue
         try:
             if path.stat().st_size > MAX_FILE_BYTES:
                 continue
