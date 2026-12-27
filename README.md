@@ -49,14 +49,28 @@ Bundled samples (scan targets, not runnable services):
 ## Usage
 
 ```text
-eu-ai-act-scanner scan <path> [--format text|json]
+eu-ai-act-scanner scan <path> [--format text|json] [--compact]
                               [--output evidence-pack.md]
+                              [--json-output report.json]
                               [--exclude PATTERN ...]
                               [--fail-on minimal|limited|high|unacceptable]
 ```
 
-- `--format json` prints the full inventory and classification as JSON
-  (every signal and finding with file, line, and evidence snippet).
+- `--format json` prints the versioned JSON report (schema 1.0) for
+  tooling and CI: a `summary` with tier, zero-filled signal counts,
+  findings per tier, matched rule ids, and gap totals; the `gate`
+  result; the full `inventory` and `classification` (every signal and
+  finding with file, line, and evidence snippet); and the gaps
+  checklist as structured `gaps` data. The report is deterministic —
+  no timestamps — so scans of an unchanged tree diff cleanly. See
+  [docs/json-report.md](docs/json-report.md) for the schema and its
+  stability policy.
+- `--json-output FILE` also writes that JSON report to `FILE`,
+  whatever `--format` prints to stdout, so a CI job can show the text
+  summary and keep the JSON as an artefact in one run. `--compact`
+  emits single-line JSON. Progress notes go to stderr, keeping stdout
+  parseable; unwritable output paths exit `2` with a clear error
+  instead of a traceback.
 - `--output FILE` also writes the Markdown evidence pack to `FILE`.
 - `--exclude PATTERN` skips files matching a glob pattern, and can be
   repeated. Patterns match the path relative to the scanned directory,
@@ -69,8 +83,12 @@ eu-ai-act-scanner scan <path> [--format text|json]
   excluded `ai-system.yaml` is not parsed — exclusions are visible to
   a reviewer, not silent.
 - `--fail-on TIER` exits `1` when the tier is at or above `TIER`, for use
-  as a CI gate. Exit `0` means the scan completed; exit `2` means an
-  invalid path or arguments.
+  as a CI gate; the threshold and outcome are recorded in the JSON
+  report's `gate` section. Exit `0` means the scan completed; exit `2`
+  means an invalid path, arguments, or unwritable output file.
+  [examples/ci_gate.py](examples/ci_gate.py) gates a later CI step on
+  a saved report (tier and/or missing-gap limit), checking the schema
+  version before trusting the file.
 
 ### Recording the use case
 
@@ -107,7 +125,11 @@ pack.py        Markdown evidence pack: system description, risk
                oversight, logging, gaps checklist
       |
       v
-cli.py         text/JSON summary, --output, --fail-on gate
+report.py      versioned JSON report (schema 1.0): summary, gate,
+               inventory, classification, structured gaps
+      |
+      v
+cli.py         text/JSON summary, --output/--json-output, --fail-on gate
 ```
 
 Every rule is a data record in `classifier.py` — id, tier, title,
@@ -122,9 +144,10 @@ disagree with a specific rule. One finding is recorded per rule per file
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-35 tests covering signal detection, classification rules and precedence,
-evidence-pack sections and gaps, CLI text/JSON/output/fail-on/exclude
-behaviour, and the expected tier of each bundled sample.
+55 tests covering signal detection, classification rules and precedence,
+evidence-pack sections and gaps, the JSON report schema/summary/gaps/gate
+and the CI-gate example, CLI text/JSON/compact/output/json-output/
+fail-on/exclude behaviour, and the expected tier of each bundled sample.
 
 ## Limitations
 

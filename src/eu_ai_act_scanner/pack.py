@@ -36,6 +36,26 @@ GAP_CHECKS: tuple[tuple[str, str], ...] = (
     ("incident-reporting", "Incident reporting process documented"),
 )
 
+# Extra checklist items for high/unacceptable tiers: (id, label). These
+# are never auto-checked; the JSON report lists them as not_found.
+EXTRA_GAPS_HIGH: tuple[tuple[str, str], ...] = (
+    ("conformity-assessment",
+     "Conformity assessment route identified (Article 43)"),
+    ("eu-database-registration",
+     "EU database registration checked (Article 49)"),
+    ("fundamental-rights-impact-assessment",
+     "Fundamental rights impact assessment considered "
+     "(Article 27, where applicable)"),
+    ("post-market-monitoring",
+     "Post-market monitoring plan documented (Article 72)"),
+)
+
+# Checklist item when no ai-system.* config was found: (id, label).
+CONFIG_GAP: tuple[str, str] = (
+    "use-case-config",
+    "`ai-system.yaml` use-case config added to the repo",
+)
+
 TIER_NOTES = {
     "unacceptable": (
         "A prohibited-practice rule matched. If the evidence is accurate, "
@@ -229,17 +249,9 @@ def generate_pack(inventory: Inventory, classification: Classification) -> str:
         mark = "x" if inventory.has_safeguard(safeguard) else " "
         lines.append(f"- [{mark}] {label}")
     if classification.tier in ("high", "unacceptable"):
-        lines += [
-            "- [ ] Conformity assessment route identified (Article 43)",
-            "- [ ] EU database registration checked (Article 49)",
-            "- [ ] Fundamental rights impact assessment considered "
-            "(Article 27, where applicable)",
-            "- [ ] Post-market monitoring plan documented (Article 72)",
-        ]
+        lines += [f"- [ ] {label}" for _gap_id, label in EXTRA_GAPS_HIGH]
     if not config:
-        lines.append(
-            "- [ ] `ai-system.yaml` use-case config added to the repo"
-        )
+        lines.append(f"- [ ] {CONFIG_GAP[1]}")
     lines += [
         "",
         "## Method and limits",

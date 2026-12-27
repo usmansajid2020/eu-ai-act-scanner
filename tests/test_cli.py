@@ -110,6 +110,76 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("invalid exclude pattern", err)
 
+    def test_json_format_has_schema_summary_and_gate(self):
+        code, out, _ = self.run_cli(
+            ["scan", str(self.root), "--format", "json",
+             "--fail-on", "high"]
+        )
+        self.assertEqual(code, 1)
+        payload = json.loads(out)
+        self.assertEqual(payload["schema_version"], "1.0")
+        self.assertEqual(payload["summary"]["tier"], "high")
+        self.assertEqual(payload["gate"]["fail_on"], "high")
+        self.assertTrue(payload["gate"]["triggered"])
+        self.assertTrue(payload["gaps"])
+
+    def test_json_output_alongside_text_stdout(self):
+        json_path = self.root / "report.json"
+        code, out, err = self.run_cli(
+            ["scan", str(self.root), "--json-output", str(json_path)]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("Risk tier: high", out)
+        self.assertIn("JSON report written", err)
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+        self.assertEqual(payload["summary"]["tier"], "high")
+
+    def test_json_output_with_pack_and_compact(self):
+        pack_path = self.root / "pack.md"
+        json_path = self.root / "report.json"
+        code, out, _ = self.run_cli(
+            ["scan", str(self.root), "--format", "json", "--compact",
+             "--output", str(pack_path),
+             "--json-output", str(json_path)]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.strip().splitlines()), 1)
+        self.assertEqual(json.loads(out)["summary"]["tier"], "high")
+        saved = json_path.read_text(encoding="utf-8")
+        self.assertEqual(len(saved.strip().splitlines()), 1)
+        self.assertIn("## Gaps checklist",
+                      pack_path.read_text(encoding="utf-8"))
+
+    def test_compact_without_json_returns_2(self):
+        code, _, err = self.run_cli(
+            ["scan", str(self.root), "--compact"]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("--compact only applies to JSON", err)
+
+    def test_same_output_and_json_output_returns_2(self):
+        path = self.root / "out.txt"
+        code, _, err = self.run_cli(
+            ["scan", str(self.root), "--output", str(path),
+             "--json-output", str(path)]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("must be different files", err)
+        self.assertFalse(path.exists())
+
+    def test_unwritable_output_paths_return_2(self):
+        missing_dir = self.root / "nope" / "report.json"
+        code, _, err = self.run_cli(
+            ["scan", str(self.root), "--json-output", str(missing_dir)]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("directory does not exist", err)
+        code, _, err = self.run_cli(
+            ["scan", str(self.root), "--output", str(self.root)]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("is a directory", err)
+
     def test_invalid_path_returns_2(self):
         code, _, err = self.run_cli(["scan", str(self.root / "nope")])
         self.assertEqual(code, 2)
